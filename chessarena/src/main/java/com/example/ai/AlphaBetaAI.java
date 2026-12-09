@@ -1,7 +1,6 @@
 package com.example.ai;
 
 import com.example.core.*;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
@@ -9,7 +8,7 @@ public class AlphaBetaAI implements ChessAI {
 
     private final AIConfig config;
     private final SearchStats lastStats;
-    private final Random random = new Random();
+    private final OpeningBook openingBook;
     
     private long searchDeadline;
     private boolean timeUp;
@@ -17,6 +16,11 @@ public class AlphaBetaAI implements ChessAI {
     public AlphaBetaAI(AIConfig config) {
         this.config = config;
         this.lastStats = new SearchStats();
+        this.openingBook = new OpeningBook();
+    }
+
+    public void resetBook() {
+        openingBook.reset();
     }
 
     @Override
@@ -26,7 +30,17 @@ public class AlphaBetaAI implements ChessAI {
     public SearchStats getLastStats() { return lastStats; }
 
     @Override
-    public Move chooseMove(Board board, PieceColor color) {
+    public Move chooseMove(Board board, PieceColor color, int moveCount) {
+        // 1. Έλεγχος στο Opening Book
+        Move bookMove = openingBook.getBookMove(board, color, moveCount);
+        if (bookMove != null) {
+            lastStats.elapsedMillis = 0;
+            lastStats.nodesVisited = 0;
+            lastStats.memoryUsedBytes = 0;
+            return bookMove;
+        }
+
+        // 2. Αν δεν υπάρχει κίνηση στο βιβλίο, ξεκινάει ο Alpha-Beta
         System.gc();
         long memBefore = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
         
@@ -60,7 +74,7 @@ public class AlphaBetaAI implements ChessAI {
         return bestMove;
     }
 
-        private Move searchRoot(Board board, GameState state, PieceColor color, int depth) {
+    private Move searchRoot(Board board, GameState state, PieceColor color, int depth) {
         Move bestMove = null;
         int bestScore = Integer.MIN_VALUE;
 
@@ -70,7 +84,6 @@ public class AlphaBetaAI implements ChessAI {
             if (isTimeUp()) return null;
 
             Board.UndoState undo = board.makeMove(move);
-            // Χρησιμοποιούμε -1000000 αντί για Integer.MAX_VALUE για να αποφύγουμε overflow
             int score = -alphabeta(board, state, depth - 1, -1000000, 1000000, color.opposite());
             board.undoMove(move, undo);
 
@@ -98,9 +111,9 @@ public class AlphaBetaAI implements ChessAI {
 
         if (legalMoves.isEmpty()) {
             if (state.isInCheck(currentTurn)) {
-                return -100000 - depth * 100; // Checkmate
+                return -100000 - depth * 100;
             } else {
-                return 0; // Stalemate
+                return 0;
             }
         }
 
@@ -116,7 +129,7 @@ public class AlphaBetaAI implements ChessAI {
             if (score > bestScore) bestScore = score;
             if (score > alpha) alpha = score;
 
-            if (alpha >= beta) break; // PRUNING
+            if (alpha >= beta) break;
         }
 
         return bestScore;

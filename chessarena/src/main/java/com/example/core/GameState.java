@@ -19,11 +19,14 @@ public class GameState {
 
     public boolean isInCheck(PieceColor color) {
         Square kingSquare = board.findKing(color);
-        if (kingSquare == null) return false;
+        if (kingSquare == null) {
+            // Αν δεν υπάρχει βασιλιάς (π.χ. φαγώθηκε), θεωρούμε ότι το παιχνίδι τελείωσε
+            return true; 
+        }
         return AttackDetector.isSquareAttacked(board, kingSquare, color.opposite());
     }
 
-        public List<Move> getLegalMoves(Square from) {
+    public List<Move> getLegalMoves(Square from) {
         Cell cell = board.get(from);
         if (cell == null) return new ArrayList<>();
 
@@ -31,11 +34,11 @@ public class GameState {
         List<Move> legal = new ArrayList<>();
 
         for (Move m : pseudo) {
-            Board.UndoState undo = board.makeMove(m); // Εδώ διορθώθηκε το m
+            Board.UndoState undo = board.makeMove(m);
             if (!isInCheck(cell.color)) {
                 legal.add(m);
             }
-            board.undoMove(m, undo); // Εδώ προσθέσαμε το undo
+            board.undoMove(m, undo);
         }
         return legal;
     }

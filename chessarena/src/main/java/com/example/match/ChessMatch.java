@@ -1,126 +1,181 @@
 package com.example.match;
 
-import com.example.ai.ChessAI;
-import com.example.ai.MinimaxAI;
-import com.example.ai.RandomAI;
-import com.example.ai.AIConfig;
-import com.example.core.Board;
-import com.example.core.GameState;
-import com.example.core.Move;
-import com.example.core.PieceColor;
-import com.example.ai.AlphaBetaAI;
+import com.example.ai.*;
+import com.example.core.*;
+import java.util.ArrayList;
+import java.util.List;
 
 public class ChessMatch {
     
     private final MatchConfig config;
     private final Board board;
     private final GameState state;
+    private final MatchHistory history; 
     
     private final ChessAI whiteAI;
     private final ChessAI blackAI;
 
-    // ΝΕΟ: Στατιστικά για όλο το παιχνίδι
     private long whiteTotalNodes, blackTotalNodes;
     private long whiteTotalTime, blackTotalTime;
     private long whiteTotalMemory, blackTotalMemory;
     private int moveCount;
+    
+    private int currentViewIndex; 
+    private final List<String> positionHistory = new ArrayList<>();
+    private boolean isDrawByRepetition = false;
 
     public ChessMatch(MatchConfig config) {
         this.config = config;
         this.board = new Board();
         this.board.setupStandardPosition();
         this.state = new GameState(board);
+        this.history = new MatchHistory(); 
 
         this.whiteAI = createAI(config.whiteAI);
         this.blackAI = createAI(config.blackAI);
         
+        if (whiteAI instanceof AlphaBetaAI) ((AlphaBetaAI) whiteAI).resetBook();
+        if (blackAI instanceof AlphaBetaAI) ((AlphaBetaAI) blackAI).resetBook();
+        if (whiteAI instanceof MinimaxAI) ((MinimaxAI) whiteAI).resetBook();
+        if (blackAI instanceof MinimaxAI) ((MinimaxAI) blackAI).resetBook();
+        
         this.moveCount = 0;
+        this.currentViewIndex = 0;
+        
+        positionHistory.add(getBoardHash());
     }
 
-            private ChessAI createAI(AIConfig cfg) {
-        if (cfg.algorithm == AIConfig.Algorithm.MINIMAX) {
-            return new MinimaxAI(cfg);
-        } else if (cfg.algorithm == AIConfig.Algorithm.ALPHA_BETA) {
-            return new AlphaBetaAI(cfg); // Το νέο, γρήγορο Negamax
+    private String getBoardHash() {
+        StringBuilder sb = new StringBuilder();
+        for (int x = 0; x < 8; x++) {
+            for (int y = 0; y < 8; y++) {
+                Cell cell = board.get(x, y);
+                if (cell == null) sb.append("00");
+                else sb.append(cell.piece.ordinal()).append(cell.color.ordinal());
+            }
         }
-        return new RandomAI(cfg);
-        }
+        sb.append(state.getCurrentTurn().ordinal());
+        return sb.toString();
+    }
 
-    /**
-     * Εκτελεί ΑΚΡΙΒΩΣ ΜΙΑ κίνηση με βάση το ποιανού είναι η σειρά.
-     * Επιστρέφει την κίνηση που έγινε (ή null αν το παιχνίδι τελείωσε).
-     */
+    private ChessAI createAI(AIConfig cfg) {
+        if (cfg.algorithm == AIConfig.Algorithm.MINIMAX) return new MinimaxAI(cfg);
+        if (cfg.algorithm == AIConfig.Algorithm.ALPHA_BETA) return new AlphaBetaAI(cfg);
+        return new RandomAI(cfg);
+    }
+
     public Move playOneMove() {
-        if (state.isGameOver() || moveCount >= config.maxMovesBeforeDraw) {
-            return null;
+        if (isGameOver() && currentViewIndex == history.getAll().size()) return null;
+        if (moveCount >= config.maxMovesBeforeDraw && currentViewIndex == history.getAll().size()) return null;
+
+        if (currentViewIndex < history.getAll().size()) {
+            MatchHistory.HistoryEntry entry = history.getAll().get(currentViewIndex);
+            board.makeMove(entry.move);
+            state.switchTurn();
+            currentViewIndex++;
+            moveCount++;
+            return entry.move;
         }
 
         PieceColor turn = state.getCurrentTurn();
         ChessAI activeAI = (turn == PieceColor.WHITE) ? whiteAI : blackAI;
 
-        // Ο AI σκέφτεται
-        Move move = activeAI.chooseMove(board, turn);
-
+        Move move = activeAI.chooseMove(board, turn, moveCount);
         if (move == null) return null;
 
-        // Καταγραφή στατιστικών
-        if (turn == PieceColor.WHITE) {
-            whiteTotalNodes += activeAI.getLastStats().nodesVisited;
-            whiteTotalTime += activeAI.getLastStats().elapsedMillis;
-            whiteTotalMemory += activeAI.getLastStats().memoryUsedBytes;
-        } else {
-            blackTotalNodes += activeAI.getLastStats().nodesVisited;
-            blackTotalTime += activeAI.getLastStats().elapsedMillis;
-            blackTotalMemory += activeAI.getLastStats().memoryUsedBytes;
+        // ΕΛΕΓΧΟΣ 1: Διασφαλίζουμε ότι η κίνηση αφορά το σωστό χρώμα
+        Cell movingCell = board.get(move.from);
+        if (movingCell == null || movingCell.color != turn) {
+            System.out.println("ERROR: AI tried to move wrong color!");
+            return null;
         }
 
-        // Εκτέλεση
+        long timeTaken = activeAI.getLastStats().elapsedMillis;
+        long memoryUsed = activeAI.getLastStats().memoryUsedBytes;
+        if (turn == PieceColor.WHITE) {
+            whiteTotalNodes += activeAI.getLastStats().nodesVisited;
+            whiteTotalTime += timeTaken;
+            whiteTotalMemory += memoryUsed;
+        } else {
+            blackTotalNodes += activeAI.getLastStats().nodesVisited;
+            blackTotalTime += timeTaken;
+            blackTotalMemory += memoryUsed;
+        }
+
+        while (history.getAll().size() > currentViewIndex) {
+            history.removeLast();
+        }
+        while (positionHistory.size() > currentViewIndex + 1) {
+            positionHistory.remove(positionHistory.size() - 1);
+        }
+
+        // ΕΛΕΓΧΟΣ 2: Διασφαλίζουμε ότι η κίνηση εκτελέστηκε επιτυχώς
         Board.UndoState undo = board.makeMove(move);
+        if (undo == null) {
+            System.out.println("ERROR: AI tried to make an invalid move!");
+            return null; // ΔΕΝ αλλάζουμε σειρά αν η κίνηση απέτυχε!
+        }
+        
         state.switchTurn();
         moveCount++;
+        currentViewIndex++;
+        
+        String notation = (char)('a' + move.from.x) + "" + (move.from.y + 1) + "-" + 
+                          (char)('a' + move.to.x) + "" + (move.to.y + 1);
+                          
+        history.add(new MatchHistory.HistoryEntry(move, undo, notation, timeTaken, memoryUsed));
 
-        if (config.verbose) {
-            System.out.println(turn + ": " + move.from.x + "," + move.from.y + " -> " + 
-                               move.to.x + "," + move.to.y + 
-                               " [" + activeAI.getLastStats().elapsedMillis + "ms, " + 
-                               activeAI.getLastStats().nodesVisited + " nodes, " +
-                               (activeAI.getLastStats().memoryUsedBytes / 1024) + " KB]");
+        String currentHash = getBoardHash();
+        positionHistory.add(currentHash);
+        
+        int count = 0;
+        for (String hash : positionHistory) {
+            if (hash.equals(currentHash)) count++;
+        }
+        if (count >= 3) {
+            isDrawByRepetition = true;
         }
 
         return move;
     }
 
-    /**
-     * Τρέχει όλο το παιχνίδι αυτόματα (για headless πειράματα).
-     */
-    public MatchResult playFullGame() {
-        while (!state.isGameOver() && moveCount < config.maxMovesBeforeDraw) {
-            playOneMove();
+    public void undoLastMove() {
+        if (currentViewIndex == 0) return;
+
+        MatchHistory.HistoryEntry last = history.getAll().get(currentViewIndex - 1);
+        board.undoMove(last.move, last.undoState);
+        state.switchTurn();
+        currentViewIndex--;
+        moveCount--;
+        
+        if (positionHistory.size() > currentViewIndex + 1) {
+            positionHistory.remove(positionHistory.size() - 1);
         }
-        return getResult();
+        isDrawByRepetition = false;
     }
+
+    public MatchHistory getHistory() { return history; }
+    public Board getBoard() { return board; }
+    public GameState getState() { return state; }
+    public boolean isGameOver() { return state.isGameOver() || isDrawByRepetition; }
+    public int getMoveCount() { return moveCount; }
+    public int getCurrentViewIndex() { return currentViewIndex; }
 
     public MatchResult getResult() {
         PieceColor winner = null;
         String reason = "";
-
-        if (state.isCheckmate()) {
-            winner = state.getWinner();
-            reason = "CHECKMATE";
-        } else if (state.isStalemate()) {
-            reason = "STALEMATE";
-        } else if (moveCount >= config.maxMovesBeforeDraw) {
-            reason = "MAX_MOVES";
+        
+        if (state.isCheckmate()) { 
+            winner = state.getWinner(); 
+            reason = "CHECKMATE"; 
+        } else if (isDrawByRepetition) { 
+            reason = "DRAW BY REPETITION (3-fold)"; 
+        } else if (state.isStalemate()) { 
+            reason = "STALEMATE"; 
+        } else if (moveCount >= config.maxMovesBeforeDraw) { 
+            reason = "MAX_MOVES"; 
         }
-
-        return new MatchResult(winner, reason, moveCount, 
-                               whiteTotalNodes, blackTotalNodes, 
-                               whiteTotalTime, blackTotalTime);
+        
+        return new MatchResult(winner, reason, moveCount, whiteTotalNodes, blackTotalNodes, whiteTotalTime, blackTotalTime);
     }
-    
-    // Getters για το UI
-    public Board getBoard() { return board; }
-    public GameState getState() { return state; }
-    public boolean isGameOver() { return state.isGameOver() || moveCount >= config.maxMovesBeforeDraw; }
-    public int getMoveCount() { return moveCount; }
 }

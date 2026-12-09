@@ -1,17 +1,13 @@
 package com.example.ai;
 
-import com.example.core.Board;
-import com.example.core.GameState;
-import com.example.core.Move;
-import com.example.core.PieceColor;
-import com.example.core.Evaluator;
-
+import com.example.core.*;
 import java.util.List;
 
 public class MinimaxAI implements ChessAI {
 
     private final AIConfig config;
     private final SearchStats lastStats;
+    private final OpeningBook openingBook;
     
     private long searchDeadline;
     private boolean timeUp;
@@ -19,6 +15,11 @@ public class MinimaxAI implements ChessAI {
     public MinimaxAI(AIConfig config) {
         this.config = config;
         this.lastStats = new SearchStats();
+        this.openingBook = new OpeningBook();
+    }
+
+    public void resetBook() {
+        openingBook.reset();
     }
 
     @Override
@@ -31,9 +32,18 @@ public class MinimaxAI implements ChessAI {
         return lastStats;
     }
 
-        @Override
-    public Move chooseMove(Board board, PieceColor color) {
-        // 1. Μέτρηση μνήμης πριν (καλούμε τον GC για να καθαρίσει τα σκουπίδια και να έχουμε καθαρή μέτρηση)
+    @Override
+    public Move chooseMove(Board board, PieceColor color, int moveCount) {
+        // 1. Έλεγχος στο Opening Book
+        Move bookMove = openingBook.getBookMove(board, color, moveCount);
+        if (bookMove != null) {
+            lastStats.elapsedMillis = 0;
+            lastStats.nodesVisited = 0;
+            lastStats.memoryUsedBytes = 0;
+            return bookMove;
+        }
+
+        // 2. Κανονική αναζήτηση
         System.gc();
         long memBefore = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
         
@@ -53,11 +63,10 @@ public class MinimaxAI implements ChessAI {
         Move bestMove = rootMoves.get(0);
         int bestScore = Integer.MIN_VALUE;
 
-                                    for (Move move : rootMoves) {
+        for (Move move : rootMoves) {
             if (isTimeUp()) break;
 
             Board.UndoState undo = board.makeMove(move);
-            // Εδώ ο Minimax επιστρέφει το σκορ για τον `color` (αυτόν που σκέφτεται)
             int score = minimax(board, state, config.maxDepth - 1, false, color);
             board.undoMove(move, undo);
 
@@ -66,23 +75,22 @@ public class MinimaxAI implements ChessAI {
                 score -= 150; 
             }
 
-            if (score > bestScore) { // ΧΩΡΙΣ Math.random() εδώ!
+            if (score > bestScore) {
                 bestScore = score;
                 bestMove = move;
             }
         }
 
-        // 2. Μέτρηση μνήμης μετά
         long memAfter = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
         
         lastStats.elapsedMillis = System.currentTimeMillis() - startTime;
         lastStats.depthReached = config.maxDepth;
-        lastStats.memoryUsedBytes = memAfter - memBefore; 
+        lastStats.memoryUsedBytes = Math.max(0, memAfter - memBefore); 
         
         return bestMove;
     }
 
-        private int minimax(Board board, GameState state, int depth, boolean isMaximizing, PieceColor perspective) {
+    private int minimax(Board board, GameState state, int depth, boolean isMaximizing, PieceColor perspective) {
         lastStats.nodesVisited++;
         
         if ((lastStats.nodesVisited & 1023) == 0 && isTimeUp()) {
@@ -90,9 +98,7 @@ public class MinimaxAI implements ChessAI {
         }
 
         if (depth == 0) {
-            // Παίρνουμε το σκορ από την οπτική των Λευκών
             int eval = Evaluator.evaluate(board); 
-            // Το μετατρέπουμε σε σκορ από την οπτική αυτού που έχει σειρά (perspective)
             return (perspective == PieceColor.WHITE) ? eval : -eval;
         }
 
@@ -101,10 +107,9 @@ public class MinimaxAI implements ChessAI {
 
         if (legalMoves.isEmpty()) {
             if (state.isInCheck(currentTurn)) {
-                // Αν υπάρχει checkmate, ο παίκτης που έχει σειρά έχασε
                 return -100000 - depth; 
             } else {
-                return 0; // Stalemate
+                return 0;
             }
         }
 

@@ -20,7 +20,7 @@ public class RandomAI implements ChessAI {
     }
 
     @Override
-    public Move chooseMove(Board board, PieceColor color) {
+    public Move chooseMove(Board board, PieceColor color, int moveCount) {
         long start = System.currentTimeMillis();
         lastStats.nodesVisited = 0;
 
@@ -33,6 +33,7 @@ public class RandomAI implements ChessAI {
         Move m = moves.get(random.nextInt(moves.size()));
         lastStats.elapsedMillis = System.currentTimeMillis() - start;
         lastStats.depthReached = 1;
+        lastStats.memoryUsedBytes = 0; // Καθαρίζουμε τη μνήμη για συνέπεια
         return m;
     }
 

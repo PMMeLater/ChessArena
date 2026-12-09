@@ -109,6 +109,22 @@ public class Evaluator {
                 score -= (3 - whiteKingEdgeDist) * 100;
             }
         }
+
+
+
+                // 4. ΜΠΟΝΟΥΣ ΓΙΑ ΠΡΟΩΘΗΣΗ ΠΙΟΝΙΟΥ (Promotion)
+        for (int x = 0; x < 8; x++) {
+            for (int y = 0; y < 8; y++) {
+                Cell cell = board.get(x, y);
+                if (cell != null && cell.piece == Piece.PAWN) {
+                    if (cell.color == PieceColor.WHITE && y == 6) {
+                        score += 200; // Λευκό πιόνι έτοιμο για προώθηση
+                    } else if (cell.color == PieceColor.BLACK && y == 1) {
+                        score -= 200; // Μαύρο πιόνι έτοιμο για προώθηση
+                    }
+                }
+            }
+        }
         return score;
     }
 
