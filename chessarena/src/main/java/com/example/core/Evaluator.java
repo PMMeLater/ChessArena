@@ -125,6 +125,20 @@ public class Evaluator {
                 }
             }
         }
+        
+                // 5. Τιμωρία για Stalemate
+        // Αν ο αντίπαλος δεν έχει κινήσεις αλλά δεν είναι σε σαχ, είναι Stalemate (Ισοπαλία)
+        // Ο AI θα πρέπει να το αποφεύγει αν έχει πλεονέκτημα.
+        GameState state = new GameState(board);
+        if (!state.isInCheck(PieceColor.BLACK) && state.getAllLegalMoves(PieceColor.BLACK).isEmpty()) {
+            // Ο Μαύρος δεν έχει κινήσεις (Stalemate). Αν ο Λευκός κερδίζει, τιμωρούμε.
+            if (score > 0) score = 0; 
+        }
+        if (!state.isInCheck(PieceColor.WHITE) && state.getAllLegalMoves(PieceColor.WHITE).isEmpty()) {
+            // Ο Λευκός δεν έχει κινήσεις (Stalemate). Αν ο Μαύρος κερδίζει, τιμωρούμε.
+            if (score < 0) score = 0;
+        }
+
         return score;
     }
 

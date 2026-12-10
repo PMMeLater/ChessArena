@@ -7,15 +7,15 @@ public class MinimaxAI implements ChessAI {
 
     private final AIConfig config;
     private final SearchStats lastStats;
-    private final OpeningBook openingBook;
     
     private long searchDeadline;
     private boolean timeUp;
+    private final PolyglotOpeningBook openingBook;
 
     public MinimaxAI(AIConfig config) {
         this.config = config;
         this.lastStats = new SearchStats();
-        this.openingBook = new OpeningBook();
+        this.openingBook = new PolyglotOpeningBook();
     }
 
     public void resetBook() {
