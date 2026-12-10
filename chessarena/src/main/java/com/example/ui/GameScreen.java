@@ -1,13 +1,14 @@
 package com.example.ui;
 
-import com.example.core.Board;
-import com.example.core.Cell;
-import com.example.core.PieceColor;
-import com.example.core.MatchHistory;
+import com.example.core.*;
 import com.example.match.ChessMatch;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.util.ArrayList;
+import java.util.List;
 
 public class GameScreen extends JFrame {
     private final ChessMatch match;
@@ -17,6 +18,10 @@ public class GameScreen extends JFrame {
     private final JLabel statusLabel;
     private final JTextArea statsArea;
 
+    // Μεταβλητές για το interaction
+    private Square selectedSquare = null;
+    private List<Move> legalMovesForSelected = new ArrayList<>();
+
     public GameScreen(ChessMatch match) {
         this.match = match;
         setTitle("ChessArena - Match");
@@ -24,11 +29,9 @@ public class GameScreen extends JFrame {
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLayout(new BorderLayout());
 
-        // Κεντρικό πάνελ: Σκακιέρα
         boardPanel = new BoardPanel();
         add(boardPanel, BorderLayout.CENTER);
 
-        // Δεξί πάνελ: Πληροφορίες και Κουμπιά
         JPanel sidebar = new JPanel();
         sidebar.setLayout(new BoxLayout(sidebar, BoxLayout.Y_AXIS));
         sidebar.setPreferredSize(new Dimension(300, 0));
@@ -46,8 +49,7 @@ public class GameScreen extends JFrame {
         sidebar.add(new JScrollPane(statsArea));
         sidebar.add(Box.createRigidArea(new Dimension(0, 15)));
 
-        // Κουμπιά
-        nextMoveButton = new JButton("NEXT MOVE");
+        nextMoveButton = new JButton("NEXT MOVE (AI)");
         nextMoveButton.setAlignmentX(Component.CENTER_ALIGNMENT);
         nextMoveButton.setMaximumSize(new Dimension(250, 40));
         nextMoveButton.addActionListener(e -> makeNextMove());
@@ -58,37 +60,33 @@ public class GameScreen extends JFrame {
         undoButton.addActionListener(e -> {
             if (match.getHistory().getAll().isEmpty()) return;
             match.undoLastMove();
+            clearSelection();
             boardPanel.repaint();
             updateStatsArea();
             statusLabel.setText("Turn: " + match.getState().getCurrentTurn() + " (Undone)");
         });
 
-        JButton takeControlButton = new JButton("TAKE CONTROL (White)");
-        takeControlButton.setAlignmentX(Component.CENTER_ALIGNMENT);
-        takeControlButton.setMaximumSize(new Dimension(250, 40));
-        takeControlButton.addActionListener(e -> {
-            JOptionPane.showMessageDialog(this, "Player mode activated! (Under construction)");
-        });
-
-        // ΚΟΥΜΠΙ ΕΞΟΔΟΥ
         JButton backToMenuButton = new JButton("BACK TO MENU");
         backToMenuButton.setAlignmentX(Component.CENTER_ALIGNMENT);
         backToMenuButton.setMaximumSize(new Dimension(250, 40));
-        backToMenuButton.setBackground(new Color(255, 182, 193)); // Ελαφρύ κόκκινο/ροζ
+        backToMenuButton.setBackground(new Color(255, 182, 193));
         backToMenuButton.addActionListener(e -> {
-            this.dispose(); // Κλείνει το παράθυρο της παρτίδας
-            new MainMenu().setVisible(true); // Ανοίγει το μενού
+            this.dispose();
+            new MainMenu().setVisible(true);
         });
 
         sidebar.add(nextMoveButton);
         sidebar.add(Box.createRigidArea(new Dimension(0, 10)));
         sidebar.add(undoButton);
-        sidebar.add(Box.createRigidArea(new Dimension(0, 10)));
-        sidebar.add(takeControlButton);
         sidebar.add(Box.createRigidArea(new Dimension(0, 20))); 
         sidebar.add(backToMenuButton);
 
         add(sidebar, BorderLayout.EAST);
+    }
+
+    private void clearSelection() {
+        selectedSquare = null;
+        legalMovesForSelected.clear();
     }
 
     private void makeNextMove() {
@@ -128,6 +126,77 @@ public class GameScreen extends JFrame {
     }
 
     private class BoardPanel extends JPanel {
+        
+        public BoardPanel() {
+            // Προσθέτουμε το MouseListener εδώ
+            addMouseListener(new MouseAdapter() {
+                @Override
+                public void mousePressed(MouseEvent e) {
+                    handleMouseClick(e.getX(), e.getY());
+                }
+            });
+        }
+
+        private void handleMouseClick(int mouseX, int mouseY) {
+            if (match.isGameOver()) return;
+
+            int boardSize = 8;
+            int squareSize = Math.min(getWidth(), getHeight()) / boardSize;
+            int offsetX = (getWidth() - squareSize * boardSize) / 2;
+            int offsetY = (getHeight() - squareSize * boardSize) / 2;
+
+            // Μετατροπή συντεταγμένων ποντικιού σε σκακιέρα
+            int x = (mouseX - offsetX) / squareSize;
+            int y = 7 - ((mouseY - offsetY) / squareSize);
+
+            if (x < 0 || x > 7 || y < 0 || y > 7) return; // Κλικ εκτός σκακιέρας
+            Square clickedSquare = new Square(x, y);
+
+            // Αν δεν έχουμε επιλέξει κομμάτι
+            if (selectedSquare == null) {
+                Cell cell = match.getBoard().get(clickedSquare);
+                if (cell != null && cell.color == match.getState().getCurrentTurn()) {
+                    // Επιλέγουμε το κομμάτι και βρίσκουμε τις κινήσεις του
+                    selectedSquare = clickedSquare;
+                    GameState state = match.getState();
+                    legalMovesForSelected = state.getLegalMoves(selectedSquare);
+                    boardPanel.repaint();
+                }
+            } else {
+                // Έχουμε επιλέξει κομμάτι, ελέγχουμε αν κάναμε κλικ σε νόμιμη κίνηση
+                Move chosenMove = null;
+                for (Move m : legalMovesForSelected) {
+                    if (m.to.equals(clickedSquare)) {
+                        chosenMove = m;
+                        break;
+                    }
+                }
+
+                if (chosenMove != null) {
+                    match.playHumanMove(chosenMove);
+                    clearSelection();
+                    updateStatsArea();
+                    boardPanel.repaint();
+                    
+                    if (match.isGameOver()) {
+                        statusLabel.setText("GAME OVER");
+                    } else {
+                        statusLabel.setText("Turn: " + match.getState().getCurrentTurn());
+                    }
+                } else {
+                    // Αν κάναμε κλικ σε άλλο δικό μας κομμάτι, αλλάζουμε την επιλογή
+                    Cell cell = match.getBoard().get(clickedSquare);
+                    if (cell != null && cell.color == match.getState().getCurrentTurn()) {
+                        selectedSquare = clickedSquare;
+                        legalMovesForSelected = match.getState().getLegalMoves(selectedSquare);
+                    } else {
+                        clearSelection(); // Κλικ σε άκυρο σημείο, ακυρώνουμε την επιλογή
+                    }
+                    boardPanel.repaint();
+                }
+            }
+        }
+
         @Override
         protected void paintComponent(Graphics g) {
             super.paintComponent(g);
@@ -140,6 +209,7 @@ public class GameScreen extends JFrame {
 
             Board board = match.getBoard();
 
+            // 1. Ζωγραφίζουμε τα τετράγωνα
             for (int x = 0; x < boardSize; x++) {
                 for (int y = 0; y < boardSize; y++) {
                     int drawX = offsetX + x * squareSize;
@@ -151,6 +221,30 @@ public class GameScreen extends JFrame {
                         g2d.setColor(new Color(181, 136, 99));
                     }
                     g2d.fillRect(drawX, drawY, squareSize, squareSize);
+                }
+            }
+
+            // 2. Ζωγραφίζουμε το highlight του επιλεγμένου τετραγώνου
+            if (selectedSquare != null) {
+                int drawX = offsetX + selectedSquare.x * squareSize;
+                int drawY = offsetY + (7 - selectedSquare.y) * squareSize;
+                g2d.setColor(new Color(255, 255, 0, 120)); // Ημιδιαφανές κίτρινο
+                g2d.fillRect(drawX, drawY, squareSize, squareSize);
+            }
+
+            // 3. Ζωγραφίζουμε τους κύκλους για τις νόμιμες κινήσεις
+            for (Move m : legalMovesForSelected) {
+                int drawX = offsetX + m.to.x * squareSize;
+                int drawY = offsetY + (7 - m.to.y) * squareSize;
+                g2d.setColor(new Color(0, 0, 0, 100)); // Ημιδιαφανές μαύρο
+                g2d.fillOval(drawX + squareSize/4, drawY + squareSize/4, squareSize/2, squareSize/2);
+            }
+
+            // 4. Ζωγραφίζουμε τα κομμάτια
+            for (int x = 0; x < boardSize; x++) {
+                for (int y = 0; y < boardSize; y++) {
+                    int drawX = offsetX + x * squareSize;
+                    int drawY = offsetY + (7 - y) * squareSize; 
 
                     Cell cell = board.get(x, y);
                     if (cell != null) {

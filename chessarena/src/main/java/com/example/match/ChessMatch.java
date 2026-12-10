@@ -64,10 +64,50 @@ public class ChessMatch {
         return new RandomAI(cfg);
     }
 
+    // ΝΕΑ ΜΕΘΟΔΟΣ: Εκτελεί μια κίνηση που έκανε ο χρήστης με το ποντίκι
+    public boolean playHumanMove(Move move) {
+        if (isGameOver()) return false;
+
+        // Διαγραφή μελλοντικών κινήσεων αν παίξαμε από παλιό σημείο (Branching)
+        while (history.getAll().size() > currentViewIndex) {
+            history.removeLast();
+        }
+        while (positionHistory.size() > currentViewIndex + 1) {
+            positionHistory.remove(positionHistory.size() - 1);
+        }
+
+        Board.UndoState undo = board.makeMove(move);
+        if (undo == null) return false; // Η κίνηση ήταν άκυρη
+
+        state.switchTurn();
+        moveCount++;
+        currentViewIndex++;
+        
+        String notation = (char)('a' + move.from.x) + "" + (move.from.y + 1) + "-" + 
+                          (char)('a' + move.to.x) + "" + (move.to.y + 1);
+                          
+        // Οι χρόνοι για τον άνθρωπο είναι 0
+        history.add(new MatchHistory.HistoryEntry(move, undo, notation, 0, 0));
+
+        String currentHash = getBoardHash();
+        positionHistory.add(currentHash);
+        
+        int count = 0;
+        for (String hash : positionHistory) {
+            if (hash.equals(currentHash)) count++;
+        }
+        if (count >= 3) {
+            isDrawByRepetition = true;
+        }
+
+        return true;
+    }
+
     public Move playOneMove() {
         if (isGameOver() && currentViewIndex == history.getAll().size()) return null;
         if (moveCount >= config.maxMovesBeforeDraw && currentViewIndex == history.getAll().size()) return null;
 
+        // Αν βρισκόμαστε σε παλιά κίνηση (Undo), απλά ξανακάνουμε την επόμενη κίνηση από το ιστορικό
         if (currentViewIndex < history.getAll().size()) {
             MatchHistory.HistoryEntry entry = history.getAll().get(currentViewIndex);
             board.makeMove(entry.move);
@@ -83,10 +123,9 @@ public class ChessMatch {
         Move move = activeAI.chooseMove(board, turn, moveCount);
         if (move == null) return null;
 
-        // ΕΛΕΓΧΟΣ 1: Διασφαλίζουμε ότι η κίνηση αφορά το σωστό χρώμα
+        // ΕΛΕΓΧΟΣ ΑΣΦΑΛΕΙΑΣ
         Cell movingCell = board.get(move.from);
         if (movingCell == null || movingCell.color != turn) {
-            System.out.println("ERROR: AI tried to move wrong color!");
             return null;
         }
 
@@ -109,12 +148,8 @@ public class ChessMatch {
             positionHistory.remove(positionHistory.size() - 1);
         }
 
-        // ΕΛΕΓΧΟΣ 2: Διασφαλίζουμε ότι η κίνηση εκτελέστηκε επιτυχώς
         Board.UndoState undo = board.makeMove(move);
-        if (undo == null) {
-            System.out.println("ERROR: AI tried to make an invalid move!");
-            return null; // ΔΕΝ αλλάζουμε σειρά αν η κίνηση απέτυχε!
-        }
+        if (undo == null) return null; // ΔΕΝ αλλάζουμε σειρά αν η κίνηση απέτυχε!
         
         state.switchTurn();
         moveCount++;
