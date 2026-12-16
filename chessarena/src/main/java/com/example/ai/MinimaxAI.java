@@ -15,7 +15,7 @@ public class MinimaxAI implements ChessAI {
     public MinimaxAI(AIConfig config) {
         this.config = config;
         this.lastStats = new SearchStats();
-        this.openingBook = new PolyglotOpeningBook();
+        this.openingBook = PolyglotOpeningBook.getInstance();
     }
 
     public void resetBook() {

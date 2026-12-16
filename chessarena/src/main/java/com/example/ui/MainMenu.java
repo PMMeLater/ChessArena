@@ -62,13 +62,13 @@ public class MainMenu extends JFrame {
         AIConfig whiteConfig = new AIConfig(
             (AIConfig.Algorithm) whiteAlgoBox.getSelectedItem(),
             (Integer) whiteDepthBox.getSelectedItem(),
-            3000L
+            5000L
         );
 
         AIConfig blackConfig = new AIConfig(
             (AIConfig.Algorithm) blackAlgoBox.getSelectedItem(),
             (Integer) blackDepthBox.getSelectedItem(),
-            3000L
+            5000L
         );
 
         MatchConfig config = new MatchConfig(whiteConfig, blackConfig, 200, false);

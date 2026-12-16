@@ -6,7 +6,6 @@ import java.util.*;
 
 public class PolyglotOpeningBook {
 
-    // Δομή για την κωδικοποιημένη κίνηση του Polyglot
     private static class PolyglotEntry {
         long key;
         short move;
@@ -14,7 +13,6 @@ public class PolyglotOpeningBook {
         int learn;
     }
 
-    // Οι σταθεροί τυχαίοι αριθμοί για το Zobrist Hashing (από το πρότυπο Polyglot)
     private static final long[] KEYS = {
         0x9D39247E33776D41L, 0x2AF7398005AAA5C7L, 0x44DB015024623547L, 0x9C15F73E62A76AE2L,
         0x75834465489C0C89L, 0x3290AC3A203001BFL, 0x0FBBAD1F61042279L, 0xE83A908FF2FB60CAL,
@@ -219,19 +217,32 @@ public class PolyglotOpeningBook {
     private static final int CASTLE_WHITE_QUEEN_OFFSET = 769;
     private static final int CASTLE_BLACK_KING_OFFSET = 770;
     private static final int CASTLE_BLACK_QUEEN_OFFSET = 771;
+    private static final int EN_PASSANT_OFFSET = 772;
 
-    private final List<PolyglotEntry> bookEntries = new ArrayList<>();
+    // Singleton
+    private static PolyglotOpeningBook instance;
+
+    private final Map<Long, List<PolyglotEntry>> bookMap = new HashMap<>();
     private final Random random = new Random();
 
-    public PolyglotOpeningBook() {
+    private PolyglotOpeningBook() {
+        long start = System.currentTimeMillis();
         loadBook();
+        System.out.println("Φόρτωση βιβλίου: " + (System.currentTimeMillis() - start) + " ms");
+    }
+
+    public static synchronized PolyglotOpeningBook getInstance() {
+        if (instance == null) {
+            instance = new PolyglotOpeningBook();
+        }
+        return instance;
     }
 
     private void loadBook() {
         try {
-            InputStream is = getClass().getClassLoader().getResourceAsStream("Variety.bin");
+            InputStream is = getClass().getClassLoader().getResourceAsStream("komodo.bin");
             if (is == null) {
-                System.out.println("Δεν βρέθηκε το Variety.bin!");
+                System.out.println("Δεν βρέθηκε το komodo.bin!");
                 return;
             }
 
@@ -242,43 +253,41 @@ public class PolyglotOpeningBook {
                 entry.move = dis.readShort();
                 entry.weight = dis.readShort();
                 entry.learn = dis.readInt();
-                bookEntries.add(entry);
+                
+                bookMap.computeIfAbsent(entry.key, k -> new ArrayList<>()).add(entry);
             }
             dis.close();
-            System.out.println("Φορτώθηκαν " + bookEntries.size() + " κινήσεις από το Polyglot Book.");
+            System.out.println("Φορτώθηκαν " + bookMap.size() + " μοναδικά hashes από το Polyglot Book.");
         } catch (Exception e) {
             e.printStackTrace();
         }
     }
 
     public Move getBookMove(Board board, PieceColor color, int moveCount) {
-        if (bookEntries.isEmpty() || moveCount > 10) return null;
+        if (bookMap.isEmpty() || moveCount > 10) return null;
 
         long hash = computeZobristHash(board, color);
-        
-        // Ψάχνουμε για το hash στο βιβλίο (Binary Search)
-        List<PolyglotEntry> candidates = new ArrayList<>();
-        for (PolyglotEntry entry : bookEntries) {
-            if (entry.key == hash) {
-                candidates.add(entry);
+        List<PolyglotEntry> candidates = bookMap.get(hash);
+
+        if (candidates == null || candidates.isEmpty()) return null;
+
+        PolyglotEntry chosen = candidates.get(random.nextInt(candidates.size()));
+        Move move = decodeMove(chosen.move);
+
+        // Έλεγχος νομιμότητας
+        GameState state = new GameState(board);
+        state.setCurrentTurn(color);
+        List<Move> legalMoves = state.getLegalMoves(move.from);
+        for (Move m : legalMoves) {
+            if (m.to.equals(move.to)) {
+                return m;
             }
         }
 
-        if (candidates.isEmpty()) return null;
-
-        // Διαλέγουμε τυχαία με βάση το βάρος (weight)
-        PolyglotEntry chosen = candidates.get(random.nextInt(candidates.size()));
-        
-        // Αποκωδικοποιούμε την κίνηση του Polyglot σε δική μας Move
-        return decodeMove(chosen.move);
+        return null;
     }
 
     private Move decodeMove(short move) {
-        // Polyglot Move Encoding: 
-        // bits 0-5: to square
-        // bits 6-11: from square
-        // bits 12-14: promotion piece (0=none, 1=knight, 2=bishop, 3=rook, 4=queen)
-        
         int to = move & 0x3F;
         int from = (move >> 6) & 0x3F;
         int promo = (move >> 12) & 0x7;
@@ -299,7 +308,7 @@ public class PolyglotOpeningBook {
 
     private long computeZobristHash(Board board, PieceColor turn) {
         long hash = 0;
-        
+
         for (int x = 0; x < 8; x++) {
             for (int y = 0; y < 8; y++) {
                 Cell cell = board.get(x, y);
@@ -310,25 +319,46 @@ public class PolyglotOpeningBook {
                 }
             }
         }
-        
+
         if (turn == PieceColor.WHITE) {
             hash ^= KEYS[TURN_OFFSET];
         }
-        
-        // ΣΗΜΕΙΩΣΗ: Για πλήρη ακρίβεια, πρέπει να προσθέσουμε castling rights και en passant.
-        // Αλλά για τα περισσότερα ανοίγματα, αυτό είναι αρκετό.
+
+        if (isPieceAt(board, 4, 0, Piece.KING, PieceColor.WHITE)) {
+            if (isPieceAt(board, 7, 0, Piece.ROOK, PieceColor.WHITE)) hash ^= KEYS[CASTLE_WHITE_KING_OFFSET];
+            if (isPieceAt(board, 0, 0, Piece.ROOK, PieceColor.WHITE)) hash ^= KEYS[CASTLE_WHITE_QUEEN_OFFSET];
+        }
+        if (isPieceAt(board, 4, 7, Piece.KING, PieceColor.BLACK)) {
+            if (isPieceAt(board, 7, 7, Piece.ROOK, PieceColor.BLACK)) hash ^= KEYS[CASTLE_BLACK_KING_OFFSET];
+            if (isPieceAt(board, 0, 7, Piece.ROOK, PieceColor.BLACK)) hash ^= KEYS[CASTLE_BLACK_QUEEN_OFFSET];
+        }
+
+        Move lastMove = board.getLastMove();
+        if (lastMove != null) {
+            Cell lastPiece = board.get(lastMove.to);
+            if (lastPiece != null && lastPiece.piece == Piece.PAWN && Math.abs(lastMove.to.y - lastMove.from.y) == 2) {
+                int epFile = lastMove.to.x;
+                hash ^= KEYS[EN_PASSANT_OFFSET + epFile];
+            }
+        }
+
         return hash;
     }
 
+    private boolean isPieceAt(Board board, int x, int y, Piece piece, PieceColor color) {
+        Cell cell = board.get(x, y);
+        return cell != null && cell.piece == piece && cell.color == color;
+    }
+
     private int getPolyglotPieceIndex(Piece piece, PieceColor color) {
-        int base = (color == PieceColor.BLACK) ? 0 : 6; // Polyglot: Black=0-5, White=6-11
+        int base = (color == PieceColor.BLACK) ? 0 : 1;
         switch (piece) {
             case PAWN:   return base + 0;
-            case KNIGHT: return base + 1;
-            case BISHOP: return base + 2;
-            case ROOK:   return base + 3;
-            case QUEEN:  return base + 4;
-            case KING:   return base + 5;
+            case KNIGHT: return base + 2;
+            case BISHOP: return base + 4;
+            case ROOK:   return base + 6;
+            case QUEEN:  return base + 8;
+            case KING:   return base + 10;
             default:     return 0;
         }
     }

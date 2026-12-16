@@ -4,6 +4,7 @@ import com.example.core.*;
 import java.util.List;
 import java.util.Random;
 
+
 public class AlphaBetaAI implements ChessAI {
 
     private final AIConfig config;
@@ -16,7 +17,7 @@ public class AlphaBetaAI implements ChessAI {
     public AlphaBetaAI(AIConfig config) {
         this.config = config;
         this.lastStats = new SearchStats();
-        this.openingBook = new PolyglotOpeningBook();
+        this.openingBook = PolyglotOpeningBook.getInstance();
     }
 
     public void resetBook() {
@@ -29,7 +30,7 @@ public class AlphaBetaAI implements ChessAI {
     @Override
     public SearchStats getLastStats() { return lastStats; }
 
-    @Override
+        @Override
     public Move chooseMove(Board board, PieceColor color, int moveCount) {
         // 1. Έλεγχος στο Opening Book
         Move bookMove = openingBook.getBookMove(board, color, moveCount);
@@ -40,8 +41,7 @@ public class AlphaBetaAI implements ChessAI {
             return bookMove;
         }
 
-        // 2. Αν δεν υπάρχει κίνηση στο βιβλίο, ξεκινάει ο Alpha-Beta
-        System.gc();
+        // 2. Αφαίρεση του System.gc() - είναι ακριβό!
         long memBefore = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
         
         long startTime = System.currentTimeMillis();
@@ -74,7 +74,7 @@ public class AlphaBetaAI implements ChessAI {
         return bestMove;
     }
 
-    private Move searchRoot(Board board, GameState state, PieceColor color, int depth) {
+        private Move searchRoot(Board board, GameState state, PieceColor color, int depth) {
         Move bestMove = null;
         int bestScore = Integer.MIN_VALUE;
 
@@ -99,6 +99,10 @@ public class AlphaBetaAI implements ChessAI {
 
     private int alphabeta(Board board, GameState state, int depth, int alpha, int beta, PieceColor currentTurn) {
         lastStats.nodesVisited++;
+
+        if ((lastStats.nodesVisited & 127) == 0 && isTimeUp()) {
+            return Integer.MIN_VALUE + 2;
+        }
         
         if (isTimeUp()) return Integer.MIN_VALUE + 2;
 
