@@ -35,7 +35,7 @@ public class MinimaxAI implements ChessAI {
     @Override
     public Move chooseMove(Board board, PieceColor color, int moveCount) {
         // 1. Έλεγχος στο Opening Book
-        Move bookMove = openingBook.getBookMove(board, color, moveCount);
+        Move bookMove = config.useBook ? openingBook.getBookMove(board, color, moveCount) : null;
         if (bookMove != null) {
             lastStats.elapsedMillis = 0;
             lastStats.nodesVisited = 0;
@@ -43,16 +43,14 @@ public class MinimaxAI implements ChessAI {
             return bookMove;
         }
 
-        // 2. Κανονική αναζήτηση
-        System.gc();
+        // 2. Αναζήτηση με iterative deepening (ίδιες συνθήκες με τον Alpha-Beta)
         long memBefore = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
-        
         long startTime = System.currentTimeMillis();
-        searchDeadline = startTime + config.thinkTimeMillis;
+        searchDeadline = config.thinkTimeMillis > 0 ? startTime + config.thinkTimeMillis : Long.MAX_VALUE;
         timeUp = false;
-
         lastStats.nodesVisited = 0;
         lastStats.depthReached = 0;
+        lastStats.score = 0;
 
         GameState state = new GameState(board);
         state.setCurrentTurn(color);
@@ -61,39 +59,39 @@ public class MinimaxAI implements ChessAI {
         if (rootMoves.isEmpty()) return null;
 
         Move bestMove = rootMoves.get(0);
-        int bestScore = Integer.MIN_VALUE;
 
-        for (Move move : rootMoves) {
-            if (isTimeUp()) break;
+        for (int depth = 1; depth <= config.maxDepth; depth++) {
+            Move candidate = null;
+            int bestScore = Integer.MIN_VALUE;
 
-            Board.UndoState undo = board.makeMove(move);
-            int score = minimax(board, state, config.maxDepth - 1, false, color);
-            board.undoMove(move, undo);
+            for (Move move : rootMoves) {
+                Board.UndoState undo = board.makeMove(move);
+                int score = minimax(board, state, depth - 1, false, color);
+                board.undoMove(move, undo);
+                if (isTimeUp()) break;
 
-            Move lastMove = board.getLastMove();
-            if (lastMove != null && lastMove.to.equals(move.from) && lastMove.from.equals(move.to)) {
-                score -= 150; 
+                if (score > bestScore) {
+                    bestScore = score;
+                    candidate = move;
+                }
             }
+            if (timeUp) break; // το ημιτελές βάθος απορρίπτεται
 
-            if (score > bestScore) {
-                bestScore = score;
-                bestMove = move;
-            }
+            bestMove = candidate;
+            lastStats.score = bestScore;
+            lastStats.depthReached = depth;
         }
 
         long memAfter = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
-        
         lastStats.elapsedMillis = System.currentTimeMillis() - startTime;
-        lastStats.depthReached = config.maxDepth;
-        lastStats.memoryUsedBytes = Math.max(0, memAfter - memBefore); 
-        
+        lastStats.memoryUsedBytes = Math.max(0, memAfter - memBefore);
         return bestMove;
     }
 
     private int minimax(Board board, GameState state, int depth, boolean isMaximizing, PieceColor perspective) {
         lastStats.nodesVisited++;
         
-        if ((lastStats.nodesVisited & 1023) == 0 && isTimeUp()) {
+        if (timeUp || ((lastStats.nodesVisited & 127) == 0 && isTimeUp())) {
             return 0; 
         }
 
@@ -107,7 +105,7 @@ public class MinimaxAI implements ChessAI {
 
         if (legalMoves.isEmpty()) {
             if (state.isInCheck(currentTurn)) {
-                return -100000 - depth; 
+                return isMaximizing ? -100000 - depth : 100000 + depth;
             } else {
                 return 0;
             }

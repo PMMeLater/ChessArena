@@ -19,6 +19,8 @@ public class ChessMatch {
     private long whiteTotalTime, blackTotalTime;
     private long whiteTotalMemory, blackTotalMemory;
     private int moveCount;
+    private long whiteDepthSum, blackDepthSum;
+    private int whiteSearches, blackSearches; // χωρίς τις κινήσεις του book
     
     private int currentViewIndex; 
     private final List<String> positionHistory = new ArrayList<>();
@@ -102,19 +104,23 @@ public class ChessMatch {
         return true;
     }
 
-    public Move playOneMove() {
-        if (isGameOver() && currentViewIndex == history.getAll().size()) return null;
-        if (moveCount >= config.maxMovesBeforeDraw && currentViewIndex == history.getAll().size()) return null;
+    /** REDO: ξαναπαίζει την αποθηκευμένη κίνηση του ιστορικού. */
+    public Move redoMove() {
+        if (currentViewIndex >= history.getAll().size()) return null;
+        MatchHistory.HistoryEntry entry = history.getAll().get(currentViewIndex);
+        board.makeMove(entry.move);
+        state.switchTurn();
+        currentViewIndex++;
+        moveCount++;
+        String hash = getBoardHash();
+        positionHistory.add(hash);
+        isDrawByRepetition = java.util.Collections.frequency(positionHistory, hash) >= 3;
+        return entry.move;
+    }
 
-        // Αν βρισκόμαστε σε παλιά κίνηση (Undo), απλά ξανακάνουμε την επόμενη κίνηση από το ιστορικό
-        if (currentViewIndex < history.getAll().size()) {
-            MatchHistory.HistoryEntry entry = history.getAll().get(currentViewIndex);
-            board.makeMove(entry.move);
-            state.switchTurn();
-            currentViewIndex++;
-            moveCount++;
-            return entry.move;
-        }
+    /** AI MOVE: υπολογίζει νέα κίνηση και σβήνει ό,τι ακολουθούσε. */
+    public Move playOneMove() {
+        if (isGameOver() || moveCount >= config.maxMovesBeforeDraw) return null;
 
         PieceColor turn = state.getCurrentTurn();
         ChessAI activeAI = (turn == PieceColor.WHITE) ? whiteAI : blackAI;
@@ -126,6 +132,12 @@ public class ChessMatch {
         Cell movingCell = board.get(move.from);
         if (movingCell == null || movingCell.color != turn) {
             return null;
+        }
+
+        SearchStats stats = activeAI.getLastStats();
+        if (stats.nodesVisited > 0) {
+            if (turn == PieceColor.WHITE) { whiteDepthSum += stats.depthReached; whiteSearches++; }
+            else { blackDepthSum += stats.depthReached; blackSearches++; }
         }
 
         long timeTaken = activeAI.getLastStats().elapsedMillis;
@@ -210,7 +222,10 @@ public class ChessMatch {
             reason = "MAX_MOVES"; 
         }
         
-        return new MatchResult(winner, reason, moveCount, whiteTotalNodes, blackTotalNodes, whiteTotalTime, blackTotalTime);
+        MatchResult result = new MatchResult(winner, reason, moveCount, whiteTotalNodes, blackTotalNodes, whiteTotalTime, blackTotalTime);
+        result.whiteAvgDepth = whiteSearches == 0 ? 0 : (double) whiteDepthSum / whiteSearches;
+        result.blackAvgDepth = blackSearches == 0 ? 0 : (double) blackDepthSum / blackSearches;
+        return result;
     }
 
 

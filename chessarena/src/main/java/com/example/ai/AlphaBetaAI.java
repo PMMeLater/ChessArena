@@ -31,7 +31,7 @@ public class AlphaBetaAI implements ChessAI {
         @Override
     public Move chooseMove(Board board, PieceColor color, int moveCount) {
         // 1. Έλεγχος στο Opening Book
-        Move bookMove = openingBook.getBookMove(board, color, moveCount);
+        Move bookMove = config.useBook ? openingBook.getBookMove(board, color, moveCount) : null;
         if (bookMove != null) {
             lastStats.elapsedMillis = 0;
             lastStats.nodesVisited = 0;
@@ -39,15 +39,16 @@ public class AlphaBetaAI implements ChessAI {
             return bookMove;
         }
 
-        // 2. Αφαίρεση του System.gc() - είναι ακριβό!
+        // 2. Αναζήτηση
         long memBefore = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
         
         long startTime = System.currentTimeMillis();
-        searchDeadline = startTime + config.thinkTimeMillis;
+        searchDeadline = config.thinkTimeMillis > 0 ? startTime + config.thinkTimeMillis : Long.MAX_VALUE;
         timeUp = false;
 
         lastStats.nodesVisited = 0;
         lastStats.depthReached = 0;
+        lastStats.score = 0;
 
         GameState state = new GameState(board);
         state.setCurrentTurn(color);
@@ -61,37 +62,48 @@ public class AlphaBetaAI implements ChessAI {
         for (int depth = 1; depth <= config.maxDepth; depth++) {
             Move candidate = searchRoot(board, state, color, depth);
             if (timeUp) break; 
-            if (candidate != null) bestMove = candidate;
+            if (candidate != null) {
+                bestMove = candidate;
+                lastStats.score = rootScore;
+                lastStats.depthReached = depth;
+            }
         }
 
         long memAfter = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
         lastStats.elapsedMillis = System.currentTimeMillis() - startTime;
-        lastStats.depthReached = config.maxDepth;
         lastStats.memoryUsedBytes = Math.max(0, memAfter - memBefore);
         
         return bestMove;
     }
 
-        private Move searchRoot(Board board, GameState state, PieceColor color, int depth) {
+    private int rootScore;
+
+    private Move searchRoot(Board board, GameState state, PieceColor color, int depth) {
         Move bestMove = null;
         int bestScore = Integer.MIN_VALUE;
 
         List<Move> rootMoves = state.getAllLegalMoves(color);
+        if (config.moveOrdering) MoveOrderer.order(board, rootMoves);
+
+        int alpha = -1000000;
+        final int beta = 1000000;
 
         for (Move move : rootMoves) {
             if (isTimeUp()) return null;
 
             Board.UndoState undo = board.makeMove(move);
-            int score = -alphabeta(board, state, depth - 1, -1000000, 1000000, color.opposite());
+            int score = -alphabeta(board, state, depth - 1, -beta, -alpha, color.opposite());
             board.undoMove(move, undo);
 
-            if (score == Integer.MIN_VALUE + 2 || isTimeUp()) return null;
+            if (isTimeUp()) return null;
 
             if (score > bestScore) {
                 bestScore = score;
                 bestMove = move;
             }
+            alpha = Math.max(alpha, score);
         }
+        rootScore = bestScore;
         return bestMove;
     }
 
@@ -113,11 +125,13 @@ public class AlphaBetaAI implements ChessAI {
 
         if (legalMoves.isEmpty()) {
             if (state.isInCheck(currentTurn)) {
-                return -100000 - depth * 100;
+                return -100000 - depth;
             } else {
                 return 0;
             }
         }
+
+        if (config.moveOrdering) MoveOrderer.order(board, legalMoves);
 
         int bestScore = Integer.MIN_VALUE;
 

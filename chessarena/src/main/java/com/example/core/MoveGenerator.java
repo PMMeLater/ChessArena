@@ -144,6 +144,7 @@ public class MoveGenerator {
     private static boolean canCastle(Board board, PieceColor color, int rookX, int homeRank, int[] emptyFiles) {
         Cell rook = board.get(rookX, homeRank);
         if (rook == null || rook.piece != Piece.ROOK || rook.color != color) return false;
+        if (!board.isUntouched(4, homeRank) || !board.isUntouched(rookX, homeRank)) return false;
         for (int file : emptyFiles) {
             if (board.get(file, homeRank) != null) return false;
         }

@@ -17,23 +17,20 @@ public class ExperimentRunner {
         System.out.println("=== ChessArena - Experiment Runner ===");
 
         // Ρυθμίσεις πειράματος
-        int numGames = 10; // Πόσες παρτίδες ανά ζεύγος
+        int numGames = args.length > 0 ? Integer.parseInt(args[0]) : 10; // Πόσες παρτίδες ανά ζεύγος
         long thinkTimeMs = 2000L; // Χρόνος σκέψης (2s για να τρέξει γρήγορα)
 
-        // Οι αλγόριθμοι που θα συγκρίνουμε
-        List<AIConfig> configs = new ArrayList<>();
-        configs.add(new AIConfig(AIConfig.Algorithm.MINIMAX, 1, thinkTimeMs));
-        configs.add(new AIConfig(AIConfig.Algorithm.ALPHA_BETA, 1, thinkTimeMs));
-
-        String csvFile = "experiment_results.csv";
+        String csvFile = "experiment_" + System.currentTimeMillis() + ".csv"; // δεν αντικαθιστά παλιά
         PrintWriter writer = new PrintWriter(new FileWriter(csvFile));
-        writer.println("GameId,WhiteAlgo,WhiteDepth,BlackAlgo,BlackDepth,Winner,Reason,Moves,WhiteNodes,BlackNodes,WhiteTimeMs,BlackTimeMs");
+        writer.println("GameId,WhiteAlgo,WhiteDepth,BlackAlgo,BlackDepth,Winner,Reason,Moves,WhiteNodes,BlackNodes,WhiteTimeMs,BlackTimeMs,WhiteAvgDepth,BlackAvgDepth");
 
         int gameId = 0;
+        for (int depth = 1; depth <= 4; depth++) {
+        List<AIConfig> configs = new ArrayList<>();
+        configs.add(new AIConfig(AIConfig.Algorithm.MINIMAX, depth, thinkTimeMs));
+        configs.add(new AIConfig(AIConfig.Algorithm.ALPHA_BETA, depth, thinkTimeMs));
         for (int i = 0; i < configs.size(); i++) {
             for (int j = 0; j < configs.size(); j++) {
-                if (i == j) continue; // Ίδιος αλγόριθμος vs εαυτός του (προαιρετικό)
-
                 AIConfig whiteCfg = configs.get(i);
                 AIConfig blackCfg = configs.get(j);
 
@@ -54,12 +51,16 @@ public class ExperimentRunner {
                             result.whiteTotalNodes + "," +
                             result.blackTotalNodes + "," +
                             result.whiteTotalTimeMillis + "," +
-                            result.blackTotalTimeMillis);
+                            result.blackTotalTimeMillis + "," +
+                            String.format(java.util.Locale.US, "%.2f,%.2f", result.whiteAvgDepth, result.blackAvgDepth));
+                    writer.flush(); // ό,τι ολοκληρώθηκε μένει, ακόμα κι αν το διακόψεις
 
                     System.out.println("Game " + gameId + ": " + result.toString());
                 }
             }
         }
+
+        } // depth
 
         writer.close();
         System.out.println("\n=== Experiment finished! Results saved to " + csvFile + " ===");

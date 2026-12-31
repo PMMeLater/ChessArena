@@ -7,6 +7,7 @@ public class Board {
 
     private Move lastMove;
     private final Cell[][] cells = new Cell[8][8];
+    private final int[][] touched = new int[8][8]; // πόσες κινήσεις άγγιξαν το τετράγωνο
     
     // Κρατάμε την κατάσταση για το undo με ασφάλεια
     public static class UndoState {
@@ -24,7 +25,10 @@ public class Board {
     public void setupStandardPosition() {
         for (int x = 0; x < 8; x++)
             for (int y = 0; y < 8; y++)
-                cells[x][y] = null;
+                {
+                    cells[x][y] = null;
+                    touched[x][y] = 0;
+                }
 
         Piece[] backRank = {
             Piece.ROOK, Piece.KNIGHT, Piece.BISHOP, Piece.QUEEN,
@@ -79,7 +83,9 @@ public class Board {
         cells[move.to.x][move.to.y] = new Cell(finalPiece, moving.color);
         cells[move.from.x][move.from.y] = null;
         this.lastMove = move;
-        
+        touched[move.from.x][move.from.y]++;
+        touched[move.to.x][move.to.y]++;
+
         return undo;
     }
 
@@ -113,6 +119,8 @@ public class Board {
         }
 
         this.lastMove = undo.lastMove;
+        touched[move.from.x][move.from.y]--;
+        touched[move.to.x][move.to.y]--;
     }
 
         // Ελέγχει αν ένα κομμάτι βρίσκεται στην αρχική του θέση (για να του κόψουμε το bonus όταν μετακινηθεί)
@@ -149,6 +157,8 @@ public class Board {
         }
         return null;
     }
+
+    public boolean isUntouched(int x, int y) { return touched[x][y] == 0; }
 
     public Cell get(int x, int y)    { return cells[x][y]; }
     public Cell get(Square s)        { return cells[s.x][s.y]; }

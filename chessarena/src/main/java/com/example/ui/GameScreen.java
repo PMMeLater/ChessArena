@@ -15,6 +15,8 @@ public class GameScreen extends JFrame {
     private final BoardPanel boardPanel;
     private final JButton nextMoveButton;
     private final JButton undoButton;
+    private final JButton redoButton;
+    private boolean thinking = false;
     private final JLabel statusLabel;
     private final JTextArea statsArea;
 
@@ -49,7 +51,7 @@ public class GameScreen extends JFrame {
         sidebar.add(new JScrollPane(statsArea));
         sidebar.add(Box.createRigidArea(new Dimension(0, 15)));
 
-        nextMoveButton = new JButton("NEXT MOVE (AI)");
+        nextMoveButton = new JButton("AI MOVE");
         nextMoveButton.setAlignmentX(Component.CENTER_ALIGNMENT);
         nextMoveButton.setMaximumSize(new Dimension(250, 40));
         nextMoveButton.addActionListener(e -> makeNextMove());
@@ -63,7 +65,20 @@ public class GameScreen extends JFrame {
             clearSelection();
             boardPanel.repaint();
             updateStatsArea();
+            nextMoveButton.setEnabled(true);
             statusLabel.setText("Turn: " + match.getState().getCurrentTurn() + " (Undone)");
+        });
+
+        redoButton = new JButton("REDO MOVE");
+        redoButton.setAlignmentX(Component.CENTER_ALIGNMENT);
+        redoButton.setMaximumSize(new Dimension(250, 40));
+        redoButton.addActionListener(e -> {
+            if (match.redoMove() == null) return;
+            clearSelection();
+            boardPanel.repaint();
+            updateStatsArea();
+            statusLabel.setText(match.isGameOver() ? "GAME OVER" : "Turn: " + match.getState().getCurrentTurn());
+            nextMoveButton.setEnabled(!match.isGameOver());
         });
 
         JButton backToMenuButton = new JButton("BACK TO MENU");
@@ -78,6 +93,8 @@ public class GameScreen extends JFrame {
         sidebar.add(nextMoveButton);
         sidebar.add(Box.createRigidArea(new Dimension(0, 10)));
         sidebar.add(undoButton);
+        sidebar.add(Box.createRigidArea(new Dimension(0, 10)));
+        sidebar.add(redoButton);
         sidebar.add(Box.createRigidArea(new Dimension(0, 20))); 
         sidebar.add(backToMenuButton);
 
@@ -92,14 +109,20 @@ public class GameScreen extends JFrame {
     private void makeNextMove() {
         nextMoveButton.setEnabled(false);
         undoButton.setEnabled(false);
-        
+        redoButton.setEnabled(false);
+        thinking = true;
+        clearSelection();
+
         new Thread(() -> {
             match.playOneMove();
             
             SwingUtilities.invokeLater(() -> {
+                thinking = false;
+                undoButton.setEnabled(true);
+                redoButton.setEnabled(true);
                 boardPanel.repaint();
                 updateStatsArea();
-                
+
                 if (match.isGameOver()) {
                     statusLabel.setText("GAME OVER");
                     statsArea.append("\n" + match.getResult().toString());
@@ -107,7 +130,6 @@ public class GameScreen extends JFrame {
                 } else {
                     statusLabel.setText("Turn: " + match.getState().getCurrentTurn());
                     nextMoveButton.setEnabled(true);
-                    undoButton.setEnabled(true);
                 }
             });
         }).start();
@@ -138,7 +160,7 @@ public class GameScreen extends JFrame {
         }
 
         private void handleMouseClick(int mouseX, int mouseY) {
-            if (match.isGameOver()) return;
+            if (thinking || match.isGameOver()) return;
 
             int boardSize = 8;
             int squareSize = Math.min(getWidth(), getHeight()) / boardSize;
@@ -174,6 +196,7 @@ public class GameScreen extends JFrame {
 
                 if (chosenMove != null) {
                     match.playHumanMove(chosenMove);
+                    nextMoveButton.setEnabled(!match.isGameOver());
                     clearSelection();
                     updateStatsArea();
                     boardPanel.repaint();

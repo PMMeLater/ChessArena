@@ -10,6 +10,7 @@ public class MatchResult {
     public final long blackTotalNodes;
     public final long whiteTotalTimeMillis;
     public final long blackTotalTimeMillis;
+    public double whiteAvgDepth, blackAvgDepth;
 
     public MatchResult(PieceColor winner, String reason, int moveCount,
                        long whiteNodes, long blackNodes,

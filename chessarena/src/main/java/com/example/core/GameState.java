@@ -69,7 +69,7 @@ public class GameState {
         return null;
     }
 
-    private boolean hasAnyLegalMove(PieceColor color) {
+    public boolean hasAnyLegalMove(PieceColor color) {
         List<Square> pieces = board.getPieceSquares(color);
         for (Square from : pieces) {
             if (!getLegalMoves(from).isEmpty()) return true;

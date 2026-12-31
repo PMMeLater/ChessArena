@@ -4,6 +4,7 @@ public class SearchStats {
     public long nodesVisited;
     public int depthReached;
     public long elapsedMillis;
+    public int score;              // σκορ της επιλεγμένης κίνησης
     public long memoryUsedBytes; // ΝΕΟ: Καταγραφή μνήμης
 
     public SearchStats() {
