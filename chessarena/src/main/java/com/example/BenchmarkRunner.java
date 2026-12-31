@@ -23,7 +23,7 @@ public class BenchmarkRunner {
     };
 
     public static void main(String[] args) throws Exception {
-        int maxDepth = args.length > 0 ? Integer.parseInt(args[0]) : 3;
+        int maxDepth = args.length > 0 ? Integer.parseInt(args[0]) : 4;
 
         // Ζέσταμα JVM, ώστε οι πρώτοι χρόνοι να μην είναι παραφουσκωμένοι
         for (int i = 0; i < 3; i++)
