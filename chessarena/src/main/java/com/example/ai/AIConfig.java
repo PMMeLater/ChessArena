@@ -3,9 +3,7 @@ package com.example.ai;
 public class AIConfig {
     public enum Algorithm {
         MINIMAX,
-        ALPHA_BETA, 
-        HILL_CLIMBING,
-        RANDOM
+        ALPHA_BETA
     }
 
     public final Algorithm algorithm;

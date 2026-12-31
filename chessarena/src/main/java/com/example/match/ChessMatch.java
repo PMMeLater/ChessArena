@@ -58,10 +58,9 @@ public class ChessMatch {
         return sb.toString();
     }
 
-    private ChessAI createAI(AIConfig cfg) {
+        private ChessAI createAI(AIConfig cfg) {
         if (cfg.algorithm == AIConfig.Algorithm.MINIMAX) return new MinimaxAI(cfg);
-        if (cfg.algorithm == AIConfig.Algorithm.ALPHA_BETA) return new AlphaBetaAI(cfg);
-        return new RandomAI(cfg);
+        return new AlphaBetaAI(cfg); // default: Alpha-Beta
     }
 
     // ΝΕΑ ΜΕΘΟΔΟΣ: Εκτελεί μια κίνηση που έκανε ο χρήστης με το ποντίκι
@@ -213,4 +212,16 @@ public class ChessMatch {
         
         return new MatchResult(winner, reason, moveCount, whiteTotalNodes, blackTotalNodes, whiteTotalTime, blackTotalTime);
     }
+
+
+    public MatchResult playFullGame() {
+        while (!isGameOver()) {
+            Move move = playOneMove();
+            if (move == null) break; // Για ασφάλεια
+        }
+        return getResult();
+    }
+
+
+
 }
