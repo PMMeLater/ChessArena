@@ -42,6 +42,15 @@ public class MatchHistory {
         entries.clear();
     }
 
+    public HistoryEntry get(int index) { return entries.get(index); }
+
+    public int size() { return entries.size(); }
+
+    /** Κρατά μόνο τις πρώτες size κινήσεις. */
+    public void truncate(int size) {
+        while (entries.size() > size) removeLast();
+    }
+
     public List<HistoryEntry> getAll() {
         return entries;
     }
